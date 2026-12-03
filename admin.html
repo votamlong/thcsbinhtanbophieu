@@ -11,9 +11,13 @@
   <div class="max-w-4xl mx-auto">
     <!-- Khung đăng nhập -->
     <div id="loginBox" class="max-w-md mx-auto bg-white p-6 rounded-xl shadow-md mt-12">
-      <h1 class="text-xl font-bold text-slate-800 mb-4">Đăng nhập Ban Kiểm Phiếu</h1>
-      <input id="adminPass" type="password" placeholder="Nhập mật khẩu quản trị..." class="w-full border rounded-lg p-3 mb-3">
-      <button onclick="login()" class="w-full bg-blue-700 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-800">Đăng nhập</button>
+      <h1 class="text-xl font-bold text-slate-800 mb-1">Đăng nhập Ban Kiểm Phiếu</h1>
+      <p class="text-xs text-slate-500 mb-4">Nhập mật khẩu quản trị để cấu hình và xem kết quả ẩn danh</p>
+      <input id="adminPass" type="password" onkeydown="if(event.key==='Enter') login()" placeholder="Nhập mật khẩu (mặc định: admin123)" class="w-full border rounded-lg p-3 mb-3">
+      <button id="loginBtn" onclick="login()" class="w-full bg-blue-700 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-800 transition">Đăng nhập</button>
+      <div class="text-center mt-4">
+        <a href="index.html" class="text-xs text-slate-400 hover:text-blue-600">← Quay lại trang bỏ phiếu</a>
+      </div>
     </div>
 
     <!-- Bảng điều khiển Admin -->
@@ -81,7 +85,7 @@
             <p class="text-[11px] text-amber-600 mt-1">* Lưu ý: Nếu nhập danh sách mới vào ô trên, hệ thống sẽ reset số phiếu về 0 để bắt đầu phiên mới.</p>
           </div>
 
-          <button onclick="saveAdminConfig()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg">
+          <button id="saveBtn" onclick="saveAdminConfig()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg transition">
             Lưu cấu hình & Áp dụng
           </button>
         </div>
@@ -93,49 +97,69 @@
     let savedPass = '';
 
     async function login() {
-      savedPass = document.getElementById('adminPass').value;
+      savedPass = document.getElementById('adminPass').value.trim();
+      if (!savedPass) {
+        alert('Vui lòng nhập mật khẩu!');
+        return;
+      }
+      const btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      btn.innerText = 'Đang kiểm tra...';
+
       const ok = await fetchAdminData();
+      btn.disabled = false;
+      btn.innerText = 'Đăng nhập';
+
       if (ok) {
         document.getElementById('loginBox').classList.add('hidden');
         document.getElementById('dashboard').classList.remove('hidden');
       } else {
-        alert('Mật khẩu quản trị không đúng!');
+        alert('Mật khẩu quản trị không đúng hoặc chưa khởi tạo dữ liệu trên Google Sheets!');
       }
     }
 
     async function fetchAdminData() {
-      const res = await fetch(`${API_URL}?action=adminData&pass=${encodeURIComponent(savedPass)}`);
-      const data = await res.json();
-      if (!data.candidates.length || data.candidates[0].soPhieu === undefined) return false;
+      try {
+        const res = await fetch(`${API_URL}?action=adminData&pass=${encodeURIComponent(savedPass)}`);
+        const data = await res.json();
 
-      document.getElementById('totalVoters').innerText = data.totalVoters;
-      document.getElementById('cfgTitle').value = data.config.TieuDe;
-      document.getElementById('cfgMode').value = data.config.CheDo;
-      document.getElementById('cfgMax').value = data.config.SoLuongChon;
-      document.getElementById('cfgStatus').value = data.config.TrangThai;
-      document.getElementById('cfgSession').value = data.config.MaPhien;
+        if (data.status !== 'success' || !data.isAdmin) return false;
 
-      // Sắp xếp kết quả từ cao xuống thấp
-      const sorted = [...data.candidates].sort((a, b) => b.soPhieu - a.soPhieu);
-      const total = Math.max(1, data.totalVoters);
-      const resBox = document.getElementById('resultsContainer');
-      resBox.innerHTML = '';
+        document.getElementById('totalVoters').innerText = data.totalVoters;
+        document.getElementById('cfgTitle').value = data.config.TieuDe || '';
+        document.getElementById('cfgMode').value = data.config.CheDo || 'GachTen';
+        document.getElementById('cfgMax').value = data.config.SoLuongChon || 1;
+        document.getElementById('cfgStatus').value = data.config.TrangThai || 'MO';
+        document.getElementById('cfgSession').value = data.config.MaPhien || 'PHIEN_01';
 
-      sorted.forEach((c, idx) => {
-        const pct = Math.round((c.soPhieu / total) * 100);
-        resBox.innerHTML += `
-          <div class="border rounded-lg p-3">
-            <div class="flex justify-between text-sm font-semibold">
-              <span>${idx + 1}. ${c.hoTen} <span class="text-xs font-normal text-slate-500">(${c.donVi})</span></span>
-              <span class="text-blue-700">${c.soPhieu} phiếu (${pct}%)</span>
-            </div>
-            <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
-              <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
-            </div>
-          </div>`;
-      });
+        const sorted = [...data.candidates].sort((a, b) => b.soPhieu - a.soPhieu);
+        const total = Math.max(1, data.totalVoters);
+        const resBox = document.getElementById('resultsContainer');
 
-      return true;
+        if (sorted.length === 0) {
+          resBox.innerHTML = '<p class="text-sm text-slate-400 italic">Chưa có danh sách ứng viên. Hãy nhập danh sách ở cột bên phải và bấm Lưu.</p>';
+        } else {
+          resBox.innerHTML = '';
+          sorted.forEach((c, idx) => {
+            const pct = Math.round((c.soPhieu / total) * 100);
+            resBox.innerHTML += `
+              <div class="border rounded-lg p-3">
+                <div class="flex justify-between text-sm font-semibold">
+                  <span>${idx + 1}. ${c.hoTen} <span class="text-xs font-normal text-slate-500">${c.donVi ? '(' + c.donVi + ')' : ''}</span></span>
+                  <span class="text-blue-700">${c.soPhieu} phiếu (${pct}%)</span>
+                </div>
+                <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                  <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>`;
+          });
+        }
+
+        return true;
+      } catch (err) {
+        alert('Không kết nối được tới Google Apps Script. Hãy kiểm tra lại link API_URL trong file config.js!');
+        return false;
+      }
     }
 
     async function saveAdminConfig() {
@@ -154,27 +178,38 @@
         });
       }
 
-      const payload = {
-        action: 'updateAdmin',
-        pass: savedPass,
-        config: {
-          TieuDe: document.getElementById('cfgTitle').value,
-          CheDo: document.getElementById('cfgMode').value,
-          SoLuongChon: document.getElementById('cfgMax').value,
-          TrangThai: document.getElementById('cfgStatus').value,
-          MaPhien: document.getElementById('cfgSession').value
-        },
-        candidates: newCandidates
-      };
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.innerText = 'Đang lưu...';
 
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      const result = await res.json();
-      alert(result.message);
-      document.getElementById('bulkCandidates').value = '';
-      fetchAdminData();
+      try {
+        const payload = {
+          action: 'updateAdmin',
+          pass: savedPass,
+          config: {
+            TieuDe: document.getElementById('cfgTitle').value,
+            CheDo: document.getElementById('cfgMode').value,
+            SoLuongChon: document.getElementById('cfgMax').value,
+            TrangThai: document.getElementById('cfgStatus').value,
+            MaPhien: document.getElementById('cfgSession').value
+          },
+          candidates: newCandidates
+        };
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        alert(result.message);
+        document.getElementById('bulkCandidates').value = '';
+        await fetchAdminData();
+      } catch (err) {
+        alert('Lỗi khi lưu cấu hình, vui lòng thử lại!');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Lưu cấu hình & Áp dụng';
+      }
     }
   </script>
 </body>
