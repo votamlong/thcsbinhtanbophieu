@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản trị Bỏ phiếu HĐSP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="config.js"></script>
+</head>
+<body class="bg-slate-100 min-h-screen p-4 text-slate-800">
+  <div class="max-w-4xl mx-auto">
+    <!-- Khung đăng nhập -->
+    <div id="loginBox" class="max-w-md mx-auto bg-white p-6 rounded-xl shadow-md mt-12">
+      <h1 class="text-xl font-bold text-slate-800 mb-4">Đăng nhập Ban Kiểm Phiếu</h1>
+      <input id="adminPass" type="password" placeholder="Nhập mật khẩu quản trị..." class="w-full border rounded-lg p-3 mb-3">
+      <button onclick="login()" class="w-full bg-blue-700 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-800">Đăng nhập</button>
+    </div>
+
+    <!-- Bảng điều khiển Admin -->
+    <div id="dashboard" class="hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <h1 class="text-xl font-bold text-blue-800">Bảng điều khiển & Kiểm phiếu trực tiếp</h1>
+          <p class="text-sm text-slate-500">Tổng số phiếu hợp lệ đã thu: <strong id="totalVoters" class="text-emerald-600 text-lg">0</strong></p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="fetchAdminData()" class="bg-slate-200 hover:bg-slate-300 px-4 py-2 rounded-lg text-sm font-medium">Làm mới số liệu</button>
+          <a href="index.html" target="_blank" class="bg-blue-100 text-blue-700 px-4 py-2 rounded-lg text-sm font-medium">Mở trang bỏ phiếu</a>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6">
+        <!-- Cột 1: Kết quả kiểm phiếu ẩn danh -->
+        <div class="bg-white p-5 rounded-xl shadow-sm">
+          <h2 class="font-bold text-base mb-3 border-b pb-2">Kết quả kiểm phiếu (Chỉ hiện số lượng)</h2>
+          <div id="resultsContainer" class="space-y-3"></div>
+        </div>
+
+        <!-- Cột 2: Cấu hình phiên họp đa năng -->
+        <div class="bg-white p-5 rounded-xl shadow-sm space-y-3">
+          <h2 class="font-bold text-base border-b pb-2">Cấu hình phiên bình chọn</h2>
+          
+          <div>
+            <label class="text-xs font-semibold text-slate-600">Tiêu đề cuộc họp / nội dung</label>
+            <input id="cfgTitle" type="text" class="w-full border rounded-lg p-2 text-sm mt-1">
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Hình thức bỏ phiếu</label>
+              <select id="cfgMode" class="w-full border rounded-lg p-2 text-sm mt-1">
+                <option value="GachTen">Gạch tên (Loại trừ)</option>
+                <option value="ChonTen">Bình chọn (Tích chọn)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Số lượng tối đa được chọn</label>
+              <input id="cfgMax" type="number" min="1" class="w-full border rounded-lg p-2 text-sm mt-1">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Trạng thái cổng</label>
+              <select id="cfgStatus" class="w-full border rounded-lg p-2 text-sm mt-1">
+                <option value="MO">Đang MỞ (Cho phép bầu)</option>
+                <option value="KHOA">Đang KHÓA (Chốt sổ)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600">Mã phiên (Đổi để bầu vòng mới)</label>
+              <input id="cfgSession" type="text" class="w-full border rounded-lg p-2 text-sm mt-1">
+            </div>
+          </div>
+
+          <div>
+            <label class="text-xs font-semibold text-slate-600">
+              Cập nhật danh sách mới (Mỗi dòng 1 người: <code>Họ tên | Tổ CM | Ghi chú</code>)
+            </label>
+            <textarea id="bulkCandidates" rows="5" placeholder="Nguyễn Văn A | Tổ Tin học | Giáo viên giỏi&#10;Trần Thị B | Tổ Toán | Tổ trưởng" class="w-full border rounded-lg p-2 text-xs mt-1 font-mono"></textarea>
+            <p class="text-[11px] text-amber-600 mt-1">* Lưu ý: Nếu nhập danh sách mới vào ô trên, hệ thống sẽ reset số phiếu về 0 để bắt đầu phiên mới.</p>
+          </div>
+
+          <button onclick="saveAdminConfig()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg">
+            Lưu cấu hình & Áp dụng
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let savedPass = '';
+
+    async function login() {
+      savedPass = document.getElementById('adminPass').value;
+      const ok = await fetchAdminData();
+      if (ok) {
+        document.getElementById('loginBox').classList.add('hidden');
+        document.getElementById('dashboard').classList.remove('hidden');
+      } else {
+        alert('Mật khẩu quản trị không đúng!');
+      }
+    }
+
+    async function fetchAdminData() {
+      const res = await fetch(`${API_URL}?action=adminData&pass=${encodeURIComponent(savedPass)}`);
+      const data = await res.json();
+      if (!data.candidates.length || data.candidates[0].soPhieu === undefined) return false;
+
+      document.getElementById('totalVoters').innerText = data.totalVoters;
+      document.getElementById('cfgTitle').value = data.config.TieuDe;
+      document.getElementById('cfgMode').value = data.config.CheDo;
+      document.getElementById('cfgMax').value = data.config.SoLuongChon;
+      document.getElementById('cfgStatus').value = data.config.TrangThai;
+      document.getElementById('cfgSession').value = data.config.MaPhien;
+
+      // Sắp xếp kết quả từ cao xuống thấp
+      const sorted = [...data.candidates].sort((a, b) => b.soPhieu - a.soPhieu);
+      const total = Math.max(1, data.totalVoters);
+      const resBox = document.getElementById('resultsContainer');
+      resBox.innerHTML = '';
+
+      sorted.forEach((c, idx) => {
+        const pct = Math.round((c.soPhieu / total) * 100);
+        resBox.innerHTML += `
+          <div class="border rounded-lg p-3">
+            <div class="flex justify-between text-sm font-semibold">
+              <span>${idx + 1}. ${c.hoTen} <span class="text-xs font-normal text-slate-500">(${c.donVi})</span></span>
+              <span class="text-blue-700">${c.soPhieu} phiếu (${pct}%)</span>
+            </div>
+            <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+              <div class="bg-blue-600 h-2 rounded-full" style="width: ${pct}%"></div>
+            </div>
+          </div>`;
+      });
+
+      return true;
+    }
+
+    async function saveAdminConfig() {
+      const rawText = document.getElementById('bulkCandidates').value.trim();
+      let newCandidates = null;
+
+      if (rawText) {
+        if (!confirm('Bạn đang nhập danh sách mới. Toàn bộ số phiếu cũ sẽ bị xóa về 0. Tiếp tục?')) return;
+        newCandidates = rawText.split('\n').filter(l => l.trim()).map(line => {
+          const parts = line.split('|').map(s => s.trim());
+          return {
+            hoTen: parts[0] || '',
+            donVi: parts[1] || '',
+            moTa: parts[2] || ''
+          };
+        });
+      }
+
+      const payload = {
+        action: 'updateAdmin',
+        pass: savedPass,
+        config: {
+          TieuDe: document.getElementById('cfgTitle').value,
+          CheDo: document.getElementById('cfgMode').value,
+          SoLuongChon: document.getElementById('cfgMax').value,
+          TrangThai: document.getElementById('cfgStatus').value,
+          MaPhien: document.getElementById('cfgSession').value
+        },
+        candidates: newCandidates
+      };
+
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      const result = await res.json();
+      alert(result.message);
+      document.getElementById('bulkCandidates').value = '';
+      fetchAdminData();
+    }
+  </script>
+</body>
+</html>
