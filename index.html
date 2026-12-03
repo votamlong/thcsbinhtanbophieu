@@ -8,35 +8,40 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="config.js"></script>
 </head>
-<body class="bg-slate-100 min-h-screen text-slate-800">
+<body class="bg-slate-100 min-h-screen text-slate-800 pb-28">
   <div class="max-w-xl mx-auto p-4">
     <!-- Header -->
-    <div class="bg-blue-700 text-white rounded-xl p-5 shadow-md mb-4 flex justify-between items-center">
+    <div class="bg-blue-700 text-white rounded-xl p-5 shadow-md mb-4 flex justify-between items-center gap-3">
       <div>
         <p class="text-xs uppercase tracking-wider text-blue-200">Hội đồng Sư phạm • Bỏ phiếu ẩn danh</p>
         <h1 id="pollTitle" class="text-lg font-bold mt-1">Đang tải dữ liệu phiên họp...</h1>
       </div>
-      <button onclick="toggleQR()" class="bg-white/20 hover:bg-white/30 p-2 rounded-lg text-xs font-medium shrink-0">
+      <button onclick="toggleQR()" class="bg-white/20 hover:bg-white/30 px-3 py-2 rounded-lg text-xs font-semibold shrink-0">
         Mã QR
       </button>
     </div>
 
-    <!-- Modal QR cho máy chiếu -->
-    <div id="qrBox" class="hidden bg-white p-6 rounded-xl shadow-md mb-4 text-center">
-      <p class="text-sm font-semibold mb-3 text-slate-600">Quét mã QR để tham gia bỏ phiếu</p>
+    <!-- Khung mã QR cho màn hình chiếu -->
+    <div id="qrBox" class="hidden bg-white p-6 rounded-xl shadow-md mb-4 text-center border border-blue-100">
+      <p class="text-sm font-semibold mb-3 text-slate-700">Quét mã QR bằng Camera hoặc Zalo để bỏ phiếu</p>
       <div id="qrcode" class="flex justify-center"></div>
-      <p id="linkText" class="text-xs text-blue-600 mt-3 break-all"></p>
+      <p id="linkText" class="text-xs text-blue-600 mt-3 break-all font-mono"></p>
     </div>
 
     <!-- Hướng dẫn chế độ -->
-    <div id="instructionBox" class="bg-amber-50 border-l-4 border-amber-500 p-3 rounded-r-lg mb-4 text-sm text-amber-900 hidden">
+    <div id="instructionBox" class="bg-amber-50 border-l-4 border-amber-500 p-3.5 rounded-r-lg mb-4 text-sm text-amber-900 hidden">
       <span id="instructionText"></span>
     </div>
 
     <!-- Danh sách ứng viên -->
-    <div id="candidateList" class="space-y-2.5 mb-24"></div>
+    <div id="candidateList" class="space-y-2.5"></div>
 
-    <!-- Thanh trạng thái & Nút gửi cố định dưới đáy -->
+    <!-- Footer nhỏ chuyển sang trang Admin -->
+    <div class="text-center mt-8">
+      <a href="admin.html" class="text-xs text-slate-400 hover:text-blue-600 underline">Ban kiểm phiếu / Quản trị</a>
+    </div>
+
+    <!-- Thanh gửi phiếu cố định dưới đáy -->
     <div id="bottomBar" class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-3 shadow-lg hidden">
       <div class="max-w-xl mx-auto flex items-center justify-between gap-3">
         <div class="text-sm">
@@ -53,10 +58,9 @@
   <script>
     let pollConfig = {};
     let candidates = [];
-    let crossedOutIds = new Set(); // Dùng cho chế độ GachTen
-    let selectedIds = new Set();   // Dùng cho chế độ ChonTen
+    let crossedOutIds = new Set();
+    let selectedIds = new Set();
 
-    // Tạo mã định danh ẩn danh cho trình duyệt
     function getDeviceHash() {
       let hash = localStorage.getItem('hdsp_device_hash');
       if (!hash) {
@@ -72,8 +76,8 @@
       if (!box.dataset.rendered) {
         new QRCode(document.getElementById('qrcode'), {
           text: window.location.href,
-          width: 180,
-          height: 180
+          width: 190,
+          height: 190
         });
         document.getElementById('linkText').innerText = window.location.href;
         box.dataset.rendered = 'true';
@@ -87,7 +91,7 @@
         pollConfig = data.config;
         candidates = data.candidates;
 
-        document.getElementById('pollTitle').innerText = pollConfig.TieuDe;
+        document.getElementById('pollTitle').innerText = pollConfig.TieuDe || 'Bỏ phiếu Hội đồng Sư phạm';
 
         if (pollConfig.TrangThai !== 'MO') {
           document.getElementById('candidateList').innerHTML = `
@@ -98,7 +102,15 @@
           return;
         }
 
-        // Kiểm tra đã bầu ở máy này chưa
+        if (candidates.length === 0) {
+          document.getElementById('candidateList').innerHTML = `
+            <div class="bg-white p-8 rounded-xl text-center shadow-sm">
+              <p class="text-base font-semibold text-slate-600">Chưa có danh sách bình chọn</p>
+              <p class="text-xs text-slate-400 mt-1">Quản trị viên đang cập nhật danh sách.</p>
+            </div>`;
+          return;
+        }
+
         if (localStorage.getItem('voted_' + pollConfig.MaPhien)) {
           renderCompleted();
           return;
@@ -150,18 +162,18 @@
 
         if (pollConfig.CheDo === 'GachTen') {
           if (isCrossed) {
-            cardStyle = 'bg-red-50/70 border-red-300 opacity-70';
-            badge = '<span class="text-xs font-semibold text-red-600 bg-red-100 px-2 py-1 rounded">Đã gạch tên</span>';
+            cardStyle = 'bg-red-50/70 border-red-300 opacity-75';
+            badge = '<span class="text-xs font-semibold text-red-600 bg-red-100 px-2.5 py-1 rounded">Đã gạch tên</span>';
           } else {
             cardStyle = 'bg-white border-emerald-400 ring-1 ring-emerald-400';
-            badge = '<span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded">Đồng ý</span>';
+            badge = '<span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded">Đồng ý</span>';
           }
         } else {
           if (isSelected) {
             cardStyle = 'bg-blue-50 border-blue-500 ring-1 ring-blue-500';
-            badge = '<span class="text-xs font-semibold text-blue-700 bg-blue-100 px-2 py-1 rounded">✓ Đã chọn</span>';
+            badge = '<span class="text-xs font-semibold text-blue-700 bg-blue-100 px-2.5 py-1 rounded">✓ Đã chọn</span>';
           } else {
-            badge = '<span class="text-xs text-slate-400 border px-2 py-1 rounded">Chọn</span>';
+            badge = '<span class="text-xs text-slate-400 border px-2.5 py-1 rounded">Chọn</span>';
           }
         }
 
@@ -204,21 +216,27 @@
       btn.disabled = true;
       btn.innerText = 'Đang gửi...';
 
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'vote',
-          deviceHash: getDeviceHash(),
-          selectedIds: finalIds
-        })
-      });
-      const result = await res.json();
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'vote',
+            deviceHash: getDeviceHash(),
+            selectedIds: finalIds
+          })
+        });
+        const result = await res.json();
 
-      if (result.status === 'success') {
-        localStorage.setItem('voted_' + pollConfig.MaPhien, 'true');
-        renderCompleted();
-      } else {
-        alert(result.message);
+        if (result.status === 'success') {
+          localStorage.setItem('voted_' + pollConfig.MaPhien, 'true');
+          renderCompleted();
+        } else {
+          alert(result.message);
+          btn.disabled = false;
+          btn.innerText = 'Gửi phiếu ẩn danh';
+        }
+      } catch (e) {
+        alert('Lỗi mạng khi gửi phiếu, vui lòng thử lại!');
         btn.disabled = false;
         btn.innerText = 'Gửi phiếu ẩn danh';
       }
